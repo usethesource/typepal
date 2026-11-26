@@ -475,10 +475,13 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
         scopeStack = push(scope, scopeStack);
         if(scope.lubScope && lubScopeStack is nothing){   // Nested lubScopes are merged in outer lubScope
             lubScopeStack = just(scope.scope);
-            definesPerLubScope[currentLubScope()] = {};
-            lubDefinesPerLubScope[currentLubScope()] = {};
-            lubUsesPerLubScope[currentLubScope()] = {};
-            scopesPerLubScope[currentLubScope()] = {};
+            current = currentLubScope();
+            if (current notin definesPerLubScope) {
+                definesPerLubScope[current] = {};
+                lubDefinesPerLubScope[current] = {};
+                lubUsesPerLubScope[current] = {};
+                scopesPerLubScope[current] = {};
+            }
         }
     }
 
