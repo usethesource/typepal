@@ -25,6 +25,7 @@ import IO;
 import Type;
 import Location;
 import String;
+import util::Maybe;
 
 import analysis::typepal::Version;
 import analysis::typepal::Messenger;
@@ -257,8 +258,12 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
 
     for(nm <- namedTrees) scopes[getLoc(namedTrees[nm])] = globalScope;
     lrel[loc scope, bool lubScope, map[ScopeRole, value] scopeInfo] scopeStack = [<globalScope, false, (anonymousScope(): false)>];
-    list[loc] lubScopeStack = [];
-    loc currentLubScope = globalScope;
+
+    Maybe[loc] lubScopeStack = nothing();
+    loc currentLubScope() = just(ls) := lubScopeStack
+        ? ls
+        : globalScope;
+
     int nPredefinedTree = 0;
 
     bool building = true;
@@ -283,7 +288,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
             logL = buildLogical2physical(newDef);
             if(info is defTypeLub){
                 // Look for an outer variable declaration of id that overrules the defTypeLub
-                for(Define def <- defines + definesPerLubScope[currentLubScope]){
+                for(Define def <- defines + definesPerLubScope[currentLubScope()]){
                     if(def.id == nname && config.isInferrable(def.idRole)){
                         if(def.scope in scopeStack<0>) {
                             uses += use(nname, orgId, l, currentScope, {def.idRole});
@@ -291,9 +296,9 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
                         }
                     }
                 }
-                lubDefinesPerLubScope[currentLubScope] += newDef;
+                lubDefinesPerLubScope[currentLubScope()] += newDef;
             } else {
-                definesPerLubScope[currentLubScope] += newDef;
+                definesPerLubScope[currentLubScope()] += newDef;
             }
         } else {
             throw TypePalUsage("Cannot call `define` on Collector after `run`");
@@ -326,8 +331,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
 
     bool collector_isAlreadyDefined(str id,  Tree useOrDef){
         useOrDefLoc = getLoc(useOrDef);
-        lubdefs = { def | def <- definesPerLubScope[currentLubScope], def.id == id } +
-                  { def | def <- lubDefinesPerLubScope[currentLubScope], def.id == id };
+        lubdefs = { def | def <- definesPerLubScope[currentLubScope()], def.id == id } +
+                  { def | def <- lubDefinesPerLubScope[currentLubScope()], def.id == id };
         
         // is there an inferred declaration?
         if(!isEmpty(lubdefs) && any(def <- lubdefs, isContainedIn(useOrDefLoc, def.scope, logical2physical))){
@@ -389,7 +394,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
 
     void collector_useLub(Tree occ, set[IdRole] idRoles) {
         if(building){
-           lubUsesPerLubScope[currentLubScope] += <normalizeName("<occ>"), "<occ>", currentScope, idRoles, getLoc(occ)>;
+           lubUsesPerLubScope[currentLubScope()] += <normalizeName("<occ>"), "<occ>", currentScope, idRoles, getLoc(occ)>;
         } else {
             throw TypePalUsage("Cannot call `useLub` on Collector after `run`");
         }
@@ -474,16 +479,15 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
            } else {
               scopes[innerLoc] = currentScope;
               scopesStar[innerLoc] = scopesStar[currentScope] + innerLoc;
-              scopesPerLubScope[currentLubScope] += <currentScope, innerLoc>;
+              scopesPerLubScope[currentLubScope()] += <currentScope, innerLoc>;
               currentScope = innerLoc;
               scopeStack = push(<innerLoc, lubScope, ()>, scopeStack);
-              if(lubScope && isEmpty(lubScopeStack)){   // Nested lubScopes are merged in outer lubScope
-                lubScopeStack = push(innerLoc, lubScopeStack);
-                currentLubScope = innerLoc;
-                definesPerLubScope[currentLubScope] = {};
-                lubDefinesPerLubScope[currentLubScope] = {};
-                lubUsesPerLubScope[currentLubScope] = {};
-                scopesPerLubScope[currentLubScope] = {};
+              if(lubScope && lubScopeStack is nothing){   // Nested lubScopes are merged in outer lubScope
+                lubScopeStack = just(innerLoc);
+                definesPerLubScope[currentLubScope()] = {};
+                lubDefinesPerLubScope[currentLubScope()] = {};
+                lubUsesPerLubScope[currentLubScope()] = {};
+                scopesPerLubScope[currentLubScope()] = {};
               }
            }
         } else {
@@ -507,15 +511,10 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
                  throw TypePalUsage("Cannot call `leaveScope` beyond the root scope");
               }
               currentScope = scopeStack[0].scope;
-              if(!isEmpty(lubScopeStack) && innerLoc == lubScopeStack[0]){
-                extraDefs = finalizeDefines(currentLubScope);
+              if(just(innerLoc) := lubScopeStack){
+                extraDefs = finalizeDefines(currentLubScope());
                 defines += extraDefs;
-                lubScopeStack = tail(lubScopeStack);
-                if(isEmpty(lubScopeStack)){
-                   currentLubScope = globalScope;
-                } else {
-                   currentLubScope = lubScopeStack[0];
-                }
+                lubScopeStack = nothing();
               }
            } else {
               throw TypePalUsage("Cannot call `leaveScope` with scope that is not the current scope", [innerLoc, currentScope]);
