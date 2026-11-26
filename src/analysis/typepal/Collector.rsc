@@ -470,6 +470,34 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
         enterScope(cover([getLoc(inner) | inner <- trees]), lubScope=true);
     }
 
+    void pushScope(Scope scope) {
+        currentScope = scope.scope;
+        scopeStack = push(scope, scopeStack);
+        if(scope.lubScope && lubScopeStack is nothing){   // Nested lubScopes are merged in outer lubScope
+            lubScopeStack = just(scope.scope);
+            definesPerLubScope[currentLubScope()] = {};
+            lubDefinesPerLubScope[currentLubScope()] = {};
+            lubUsesPerLubScope[currentLubScope()] = {};
+            scopesPerLubScope[currentLubScope()] = {};
+        }
+    }
+
+    Scope popScope(bool leave = true) {
+        <popped, scopeStack> = pop(scopeStack);
+        if(isEmpty(scopeStack)){
+            throw TypePalUsage("Cannot call `leaveScope` beyond the root scope");
+        }
+        currentScope = scopeStack[0].scope;
+        if(lubScopeStack := just(popped.scope)){
+            if (leave) {
+                extraDefs = finalizeDefines(currentLubScope());
+                defines += extraDefs;
+            }
+            lubScopeStack = nothing();
+        }
+        return popped;
+    }
+
     void enterScope(loc innerLoc, bool lubScope=false){
         if(building){
             if(innerLoc == rootScope){
@@ -480,15 +508,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
               scopes[innerLoc] = currentScope;
               scopesStar[innerLoc] = scopesStar[currentScope] + innerLoc;
               scopesPerLubScope[currentLubScope()] += <currentScope, innerLoc>;
-              currentScope = innerLoc;
-              scopeStack = push(<innerLoc, lubScope, ()>, scopeStack);
-              if(lubScope && lubScopeStack is nothing){   // Nested lubScopes are merged in outer lubScope
-                lubScopeStack = just(innerLoc);
-                definesPerLubScope[currentLubScope()] = {};
-                lubDefinesPerLubScope[currentLubScope()] = {};
-                lubUsesPerLubScope[currentLubScope()] = {};
-                scopesPerLubScope[currentLubScope()] = {};
-              }
+              pushScope(<innerLoc, lubScope, ()>);
            }
         } else {
           throw TypePalUsage("Cannot call `enterScope` on Collector after `run`");
@@ -506,16 +526,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     void leaveScope(loc innerLoc){
         if(building){
            if(innerLoc == currentScope){
-              scopeStack = tail(scopeStack);
-              if(isEmpty(scopeStack)){
-                 throw TypePalUsage("Cannot call `leaveScope` beyond the root scope");
-              }
-              currentScope = scopeStack[0].scope;
-              if(just(innerLoc) := lubScopeStack){
-                extraDefs = finalizeDefines(currentLubScope());
-                defines += extraDefs;
-                lubScopeStack = nothing();
-              }
+              popScope();
            } else {
               throw TypePalUsage("Cannot call `leaveScope` with scope that is not the current scope", [innerLoc, currentScope]);
            }
