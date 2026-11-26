@@ -528,10 +528,14 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
 
     void collector_inParentScope(void() block) {
         current = popScope(leave=false);
+        beforeScope = currentScope;
+        beforeStack = scopeStack;
         try {
             block();
         } catch 22: ;
         finally {
+            assert currentScope == beforeScope : "Work in parent-scope hook permanently changed the current scope, which is not allowed.\n\t<beforeScope> =\> <currentScope>";
+            assert scopeStack == beforeStack : "Work in parent-scope hook permanently changed the scope stack, which is not allowed.";
             pushScope(current);
         }
     }
