@@ -508,9 +508,11 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
               scopeStack = push(<innerLoc, lubScope, ()>, scopeStack);
               scopesStar[currentScope] = {currentScope};
            } else {
-              scopes[innerLoc] = currentScope;
-              scopesStar[innerLoc] = scopesStar[currentScope] + innerLoc;
-              scopesPerLubScope[currentLubScope()] += <currentScope, innerLoc>;
+              if (innerLoc != currentScope) { // Protect against nested scope overwriting parent
+                scopes[innerLoc] = currentScope;
+                scopesStar[innerLoc] = scopesStar[currentScope] + innerLoc;
+                scopesPerLubScope[currentLubScope()] += <currentScope, innerLoc>;
+              }
               pushScope(<innerLoc, lubScope, ()>);
            }
         } else {
