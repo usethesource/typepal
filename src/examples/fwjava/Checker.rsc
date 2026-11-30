@@ -71,7 +71,7 @@ bool fwjMayOverload (set[loc] defs, map[loc, Define] defines) {
 // Set up the definition of the class and constructor for "Object"
 
  void fwjPreCollectInitialization(Tree _, Collector c){
-    class_def = c.predefine("Object",  classId(), |global-scope:///|, defType(classType("Object")));
+    class_def = c.predefine("Object",  classId(), globalScope(), defType(classType("Object")));
     c.predefineInScope(class_def, "Object", constructorId(), defType(methodType(classType("Object"), atypeList([]))));
 }
 

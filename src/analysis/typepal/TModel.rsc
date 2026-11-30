@@ -21,6 +21,7 @@ import Location;
 import Message;
 import Node;
 import IO;
+import ParseTree;
 
 import analysis::typepal::Version;
 
@@ -155,3 +156,82 @@ void printTModel(TModel tm){
     println("  ]");
     println(");");
 }
+
+public map[str, TModel] registry = ();
+
+// @memo
+// str share(str s) = s;
+// @memo
+// loc share(loc l) = l;
+// @memo
+// AType share(AType t) = visit (t) {
+//     case AType u => t == u ? t : share(u)
+// };
+
+// @memo
+// AType share(AType t) = t;
+// AType share(AType t) = top-down-break visit (t) {
+//     case AType u => share(u) when t != u
+// };
+
+default &T share(&T v) = v;
+// default &T share(&T v) = visit (v) {
+//     // case str s => share(s)
+//     // case loc l => share(l)
+//     case AType t => share(t)
+// };
+
+// list[&T] share(list[&T] vs) = [share(v) | v <- vs];
+
+// set[&T] share(set[&T] vs) = {share(v) | v <- vs};
+
+// tuple[&T1] share(tuple[&T1] _: <v1>) = <share(v1)>;
+// tuple[&T1, &T2] share(tuple[&T1, &T2] _: <v1, v2>) = <share(v1), share(v2)>;
+// tuple[&T1, &T2, &T3] share(tuple[&T1, &T2, &T3] _: <v1, v2, v3>) = <share(v1), share(v2), share(v3)>;
+// tuple[&T1, &T2, &T3, &T4] share(tuple[&T1, &T2, &T3, &T4] _: <v1, v2, v3, v4>) = <share(v1), share(v2), share(v3), share(v4)>;
+// tuple[&T1, &T2, &T3, &T4, &T5] share(tuple[&T1, &T2, &T3, &T4, &T5] _: <v1, v2, v3, v4, v5>) = <share(v1), share(v2), share(v3), share(v4), share(v5)>;
+// tuple[&T1, &T2, &T3, &T4, &T5, &T6] share(tuple[&T1, &T2, &T3, &T4, &T5, &T6] _: <v1, v2, v3, v4, v5, v6>) = <share(v1), share(v2), share(v3), share(v4), share(v5), share(v6)>;
+
+// map[&T, &U] share(map[&T, &U] kvs) = (share(k): share(v) | k <- kvs, v := kvs[k]);
+
+// Tree share(Tree t) {
+//     return top-down-break visit (t) {
+//         case value v => share(v) when t !:= v // Inequality not supported on `Tree` and `value`
+//     }
+// }
+
+void reportSharing(TModel tm, str label="", bool verbose=false) {
+    if (!verbose) return;
+
+    clear();
+    int vals = 0;
+    int refs = 0;
+
+    set[value] xs = {};
+
+    for (/AType x := tm) {
+        vals += x notin xs ? 1 : 0;
+        refs += add(x) ? 1 : 0;
+        xs += x;
+    }
+
+    // if (verbose) {
+    //     for (AType x <- xs, list[value] ys := get(x), size(ys) > 1) {
+    //         println("SHARING (<tm.modelName>): ⚠ <x> (<size(ys)>x: <[identityHashCode(y) | value y <- ys]>)");
+    //     }
+    // }
+
+    println("SHARING (<tm.modelName>): <vals> / <refs> = <refs == 0 ? "NaN" : floor((100.0 * vals) / refs)>%<label? ? " (<label>)" : "">");
+}
+
+@javaClass{analysis.typepal.TModel}
+java void clear();
+
+@javaClass{analysis.typepal.TModel}
+java bool add(value v);
+
+@javaClass{analysis.typepal.TModel}
+java list[value] get(value v);
+
+@javaClass{analysis.typepal.TModel}
+java int identityHashCode(value v);

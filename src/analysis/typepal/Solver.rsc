@@ -31,6 +31,7 @@ import String;
 import Type;
 import analysis::typepal::StringSimilarity;
 import util::IDEServices;
+import util::Math;
 
 void checkAllTypesAvailable(TModel tm){
     for(tup: <loc _, str _, str _, IdRole _, loc _, DefInfo defInfo> <- tm.defines){
@@ -44,7 +45,7 @@ void assertValidDefines(TModel tm){
     if (!tm.config.assertValidDefines) return;
     for(d <- tm.defines){
 
-        assert isContainedIn(d.defined, d.scope, tm.logical2physical) || "global-scope" == d.scope.scheme : 
+        assert isContainedIn(d.defined, d.scope, tm.logical2physical) || globalScope().scheme == d.scope.scheme : 
             "Expected: For each `d` in `tm.defines`, `d.defined` is contained in `d.scope`. " +
             "Actual: For `<d>` in TModel `<tm.modelName>`, `<d.defined>` (`d.defined`) isn\'t contained in `<d.scope>` (`d.scope`).";
 
@@ -63,7 +64,7 @@ void assertValidUseDef(TModel tm, Solver solver) {
     defLocs = sort([d.defined | d <- tm.defines], isLexicallyLess);
     for (pair: <useLoc, defLoc> <- tm.useDef) {
         // Invert `define2id` when needed
-        if (/Define d := tm.defines, defLoc == (tm.define2id[d.defined] ? |unknown:///|)) {
+        if (/Define d := tm.defines, defLoc == (tm.define2id[d.defined] ? unknown)) {
             defLoc = d.defined;
         }
 
@@ -540,7 +541,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         currentAction = calc;
         if(allDependenciesKnown(dependsOn, calc.eager)){
             try {
-                facts[src] = instantiate(getAType(thisSolver));
+                facts[src] = instantiate(share(getAType(thisSolver)));
                 bindings2facts(bindings);
                 fireTrigger(src);
                 return true;
@@ -554,7 +555,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         try {
             known = for(getAType <- getATypes){
                         try {
-                            tp = getAType(thisSolver);
+                            tp = share(getAType(thisSolver));
                             // If the type is overloaded pick the one for a variable
                             if(overloadedAType(rel[loc, IdRole, AType] overloads) := tp){
                                 for(<loc _, IdRole idRole, AType tp1> <- overloads){
@@ -712,11 +713,11 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
                 }
                 case defTypeCall(list[loc] deps, AType(Solver s) getAType): {
                     checkDeps(deps);
-                    return getAType(thisSolver);
+                    return share(getAType(thisSolver));
                 }
                 case defTypeLub(list[loc] dependsOn, list[loc] _, list[AType(Solver s)] getATypes):{
                     checkDeps(dependsOn);
-                    return solver_lubList([getAType(thisSolver) | AType(Solver s) getAType <- getATypes]); //throw "Cannot yet handle defTypeLub in getType";
+                    return solver_lubList([share(getAType(thisSolver)) | AType(Solver s) getAType <- getATypes]); //throw "Cannot yet handle defTypeLub in getType";
                 }
                 default:
                     throw "getType cannot handle <v>";
@@ -1397,7 +1398,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             case 1:  res = lubbedType == theMinAType ? other[0] : lazyLub(lubbedType + other);
             default: res = lubbedType == theMinAType ? lazyLub(other) : lazyLub(lubbedType + other);
         }
-        return res;
+        return share(res);
     }
 
     // ---- The "fact" assertion ----------------------------------------------
@@ -1488,7 +1489,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
                 insert simplifyLub(sbs);
                 }
           };
-      return xx;
+      return share(xx);
     }
 
     /*
@@ -1709,7 +1710,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             if(defTypeCall(_, AType(Solver s) getAType) := def.defInfo){
                 kwparams = getKeywordParameters(def.defInfo);
                 try {
-                    def.defInfo = newDefInfo(getAType(thisSolver), kwparams);
+                    def.defInfo = newDefInfo(share(getAType(thisSolver)), kwparams);
                     definitions[l] = def;
                 } catch _: { // Guard against type incorrect defines, but record for now
                     ; //println("Skipping (type-incorrect) def: <def>\n");
@@ -1729,7 +1730,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
                 if(defTypeCall(_, AType(Solver s) getAType) := def.defInfo){
                     kwparams = getKeywordParameters(def.defInfo);
                     try {
-                        def.defInfo = newDefInfo(getAType(thisSolver), kwparams);
+                        def.defInfo = newDefInfo(share(getAType(thisSolver)), kwparams);
                     } catch _: { // Guard against type incorrect defines, but record for now
                         ; //println("Skipping (type-incorrect) def: <def>\n");
                     }
@@ -1892,6 +1893,8 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             messages = sortMostPrecise(messages);
         }
         tm.messages = messages;
+
+reportSharing(tm, label="after SOLVER", verbose=false);
 
         assertValidDefines(tm);
         assertValidUseDef(tm, thisSolver);

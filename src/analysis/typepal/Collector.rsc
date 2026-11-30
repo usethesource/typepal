@@ -206,12 +206,16 @@ Collector newCollector(str modelName, Tree pt, TypePalConfig config){
     return newCollector(modelName, (modelName : pt), config);
 }
 
+loc globalScope() = share(|global-scope:///|); // `share` to enable sharing with external TPL files
+loc unknown() = share(|unknown:///|);
+loc undefined() = share(|undefined:///|);
+
 Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig config){
 
     str normalizeName(str input) {
             return config.normalizeName(input);
          }
-    loc globalScope = |global-scope:///|;
+         
     Defines defines = {};
     Defines addedDefines = {};
 
@@ -227,13 +231,13 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     loc getLogicalLoc(Tree t)
         = getLogicalLoc(getLoc(t));
 
-    map[loc, set[Define]] definesPerLubScope = (globalScope: {});
-    map[loc, set[Define]] lubDefinesPerLubScope = (globalScope: {});
-    map[loc, rel[str id, str orgId, loc idScope, set[IdRole] idRoles, loc occ]] lubUsesPerLubScope = (globalScope: {});
-    map[loc, rel[loc,loc]]  scopesPerLubScope = (globalScope: {});
+    map[loc, set[Define]] definesPerLubScope = (globalScope(): {});
+    map[loc, set[Define]] lubDefinesPerLubScope = (globalScope(): {});
+    map[loc, rel[str id, str orgId, loc idScope, set[IdRole] idRoles, loc occ]] lubUsesPerLubScope = (globalScope(): {});
+    map[loc, rel[loc,loc]]  scopesPerLubScope = (globalScope(): {});
 
     Scopes scopes = ();
-    map[loc, set[loc]] scopesStar = (globalScope: {});
+    map[loc, set[loc]] scopesStar = (globalScope(): {});
     Scopes addedScopes = ();
 
     Paths paths = {};
@@ -252,20 +256,24 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     list[Message] messages = [];
     list[Message] addedMessages = [];
     
-    loc currentScope = globalScope;
-    loc rootScope = globalScope;
+    loc currentScope = globalScope();
+    loc rootScope = globalScope();
 
-    for(nm <- namedTrees) scopes[getLoc(namedTrees[nm])] = globalScope;
-    lrel[loc scope, bool lubScope, map[ScopeRole, value] scopeInfo] scopeStack = [<globalScope, false, (anonymousScope(): false)>];
+    for(nm <- namedTrees) scopes[getLoc(namedTrees[nm])] = globalScope();
+    lrel[loc scope, bool lubScope, map[ScopeRole, value] scopeInfo] scopeStack = [<globalScope(), false, (anonymousScope(): false)>];
     list[loc] lubScopeStack = [];
-    loc currentLubScope = globalScope;
+    loc currentLubScope = globalScope();
     int nPredefinedTree = 0;
 
     bool building = true;
 
     void collector_define(value id, IdRole idRole, value def, DefInfo info){
+        // id = share(id);
+        // def = share(def);
+        info = share(info);
+
         if(building){
-            loc l = |undefined:///|;
+            loc l = undefined();
             if(Tree tdef := def) l = getLoc(tdef);
             else if(loc ldef := def) l = ldef;
             else throw TypePalUsage("Argument `def` of `define` should be `Tree` or `loc`, found <typeOf(def)>");
@@ -313,8 +321,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     Tree collector_getPredefinedTree(value scope, str id){
-
-        loc defining = |undefined:///|;
+        loc defining = undefined();
         if(Tree tdef := scope) defining = getLoc(tdef);
         else if(loc ldef := scope) defining = ldef;
         else throw TypePalUsage("Argument `scope` should be `Tree` or `loc`, found <typeOf(scope)>");
@@ -337,7 +344,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
         
         // is there a top-level declaration?
         for(def <- defines, def.id == id, def.scope in scopes, config.isInferrable(def.idRole), 
-            (isContainedIn(useOrDefLoc, def.scope, logical2physical) || scopes[def.scope] == |global-scope:///|)){
+            (isContainedIn(useOrDefLoc, def.scope, logical2physical) || scopes[def.scope] == globalScope())){
              //println("isAlreadyDefined <id>, <useOrDef>: true");
             return true;
         }
@@ -346,13 +353,18 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_defineInScope(value scope, value id, IdRole idRole, value def, DefInfo info){
+        // scope = share(scope);
+        // id = share(id);
+        // def = share(def);
+        info = share(info);
+
         if(building){
-            loc definingScope = |undefined:///|;
+            loc definingScope = undefined();
             if(Tree tscope := scope) definingScope = getLoc(tscope);
             else if(loc lscope := scope) definingScope = lscope;
             else throw TypePalUsage("Argument `scope` of `defineInScope` should be `Tree` or `loc`, found <typeOf(scope)>");
 
-            loc l = |undefined:///|;
+            loc l = undefined();
             if(Tree tdef := def) l = getLoc(tdef);
             else if(loc ldef := def) l = ldef;
             else throw TypePalUsage("Argument `def` of `defineInScope` should be `Tree` or `loc`, found <typeOf(def)>");
@@ -379,6 +391,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_use(Tree occ, set[IdRole] idRoles) {
+        // occ = share(occ);
         if(building){
            orgId = "<occ>";
            uses += use(normalizeName(orgId), orgId, getLoc(occ), currentScope, idRoles);
@@ -388,6 +401,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_useLub(Tree occ, set[IdRole] idRoles) {
+        // occ = share(occ);
         if(building){
            lubUsesPerLubScope[currentLubScope] += <normalizeName("<occ>"), "<occ>", currentScope, idRoles, getLoc(occ)>;
         } else {
@@ -396,6 +410,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_addPathToDef(Tree occ, set[IdRole] idRoles, PathRole pathRole) {
+        // occ = share(occ);
         if(building){
             orgId = "<occ>";
             u = use(normalizeName(orgId), orgId, getLoc(occ), currentScope, idRoles);
@@ -413,6 +428,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_useViaType(Tree container, Tree selector, set[IdRole] idRolesSel){
+        // container = share(container);
+        // selector = share(selector);
         if(building){
             name = normalizeName("<selector>");
             selectorLoc = getLoc(selector);
@@ -424,6 +441,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_useQualified(list[str] ids, Tree occ, set[IdRole] idRoles, set[IdRole] qualifierRoles){
+        // occ = share(occ);
         if(building){
            uses += useq([normalizeName(id) | id <- ids], "<occ>", getLoc(occ), currentScope, idRoles, qualifierRoles);
         } else {
@@ -432,6 +450,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
      }
 
      void collector_addPathToQualifiedDef(list[str] ids, Tree occ, set[IdRole] idRoles, set[IdRole] qualifierRoles, PathRole pathRole){
+        // occ = share(occ);
         if(building){
             u = useq([normalizeName(id) | id <- ids], "<occ>", getLoc(occ), currentScope, idRoles, qualifierRoles);
             uses += u;
@@ -466,6 +485,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void enterScope(loc innerLoc, bool lubScope=false){
+        // innerLoc = share(innerLoc);
         if(building){
             if(innerLoc == rootScope){
               currentScope = innerLoc;
@@ -512,7 +532,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
                 defines += extraDefs;
                 lubScopeStack = tail(lubScopeStack);
                 if(isEmpty(lubScopeStack)){
-                   currentLubScope = globalScope;
+                   currentLubScope = globalScope();
                 } else {
                    currentLubScope = lubScopeStack[0];
                 }
@@ -564,6 +584,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_require(str name, Tree src, list[value] dependencies, void(Solver s) preds){
+        // src = share(src);
+        // dependencies = share(dependencies);
         if(building){
            requirements += req(name, getLoc(src), dependenciesAslocList(dependencies), preds);
         } else {
@@ -572,6 +594,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_requireEager(str name, Tree src, list[value] dependencies, void(Solver s) preds){
+        // src = share(src);
+        // dependencies = share(dependencies);
         if(building){
            requirements += req(name, getLoc(src), dependenciesAslocList(dependencies), preds, eager=true);
         } else {
@@ -589,6 +613,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     value getLocIfTree(value v) = Tree tree := v ? getLoc(tree) : v;
 
     void collector_requireEqual(value l, value r, FailMessage fm){
+        l = share(l);
+        r = share(r);
         if(building){
            requirements += reqEqual("`<l>` requireEqual `<r>`", getLocIfTree(l), getLocIfTree(r), getDeps(l, r), fm);
         } else {
@@ -597,6 +623,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_requireComparable(value l, value r, FailMessage fm){
+        l = share(l);
+        r = share(r);
         if(building){
            requirements += reqComparable("`<l>` requireEqual `<r>`", getLocIfTree(l), getLocIfTree(r), getDeps(l, r), fm);
         } else {
@@ -605,6 +633,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_requireSubType(value l, value r, FailMessage fm){
+        l = share(l);
+        r = share(r);
         if(building){
            requirements += reqSubtype("`<l>` requireSubType `<r>`", getLocIfTree(l), getLocIfTree(r), getDeps(l, r), fm);
         } else {
@@ -613,6 +643,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_requireUnify(value l, value r, FailMessage fm){
+        l = share(l);
+        r = share(r);
         if(building){
            requirements += reqUnify("`<l>` requireUnify `<r>`", getLocIfTree(l), getLocIfTree(r), getDeps(l, r), fm);
         } else {
@@ -629,6 +661,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_fact(Tree tree, value tp){
+        // tree = share(tree);
+        tp = share(tp);
         if(building){
           srcLoc = getLoc(tree);
           if(AType atype := tp){
@@ -674,6 +708,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_calculate(str name, Tree src, list[value] dependencies, AType(Solver s) calculator){
+        // src = share(src);
+        // dependencies = share(dependencies);
         if(building){
            srcLoc = getLoc(src);
            calculators += calc(name, srcLoc, dependenciesAslocList(dependencies) - srcLoc, calculator);
@@ -683,6 +719,8 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     void collector_calculateEager(str name, Tree src, list[value] dependencies, AType(Solver s) calculator){
+        // src = share(src);
+        // dependencies = share(dependencies);
         if(building){
            srcLoc = getLoc(src);
            calculators += calc(name, srcLoc, dependenciesAslocList(dependencies) - srcLoc, calculator, eager=true);
@@ -692,8 +730,9 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
     bool collector_report(FailMessage fm){
+    //    fm = share(fm);
        if(building){
-            loc sloc = |unknown:///|;
+            loc sloc = unknown();
             if(loc l := fm.src) sloc = l;
             else if(Tree t := fm.src) sloc = getLoc(t);
             else throw TypePalUsage("Subject in error should be have type `Tree` or `loc`, found <typeOf(fm.src)>");
@@ -705,9 +744,10 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     }
 
      bool collector_reports(list[FailMessage] fms){
+    //    fms = share(fms);
        if(building){
             fm = getFirstFrom(fms);
-            loc sloc = |unknown:///|;
+            loc sloc = unknown();
             if(loc l := fm.src) sloc = l;
             else if(Tree t := fm.src) sloc = getLoc(t);
             else throw TypePalUsage("Subject in error should be have type `Tree` or `loc`, found <typeOf(fm.src)>");
@@ -720,7 +760,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
 
     AType collector_newTypeVar(value src){
         if(building){
-            tvLoc = |unknown:///|;
+            tvLoc = unknown();
             if(Tree _ := src){
                 tvLoc = getLoc(src);
             } else if(loc l := src){
@@ -731,13 +771,14 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
             tvLoc.fragment = "<ntypevar>";
             ntypevar += 1;
             tv = tvar(tvLoc);
-            return tv;
+            return share(tv);
         } else {
             throw TypePalUsage("Cannot call `newTypeVar` on Collector after `run`");
         }
     }
 
     void collector_push(str key, value val){
+        val = share(val);
         if(key in storeVals && list[value] old := storeVals[key]){
            storeVals[key] = val + old;
         } else {
@@ -829,7 +870,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
 
     bool existsFixedDefineInOuterScope(str id, loc lubScope){
         outer = lubScope;
-        while(outer in scopes && scopes[outer] != |global-scope:///|){
+        while(outer in scopes && scopes[outer] != globalScope()){
             outer = scopes[outer];
             for(<loc _, id, _, idRole, loc _, DefInfo _> <- definesPerLubScope[outer] ? {}, config.isInferrable(idRole)){
                 return true;
@@ -841,7 +882,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
     // Finalize the defines by adding lubDefs in the global scope
 
      set[Define] finalizeDefines(){
-        return defines + definesPerLubScope[globalScope];
+        return defines + definesPerLubScope[globalScope()];
      }
 
     //  Finalize all defLubs and useLubs in one lubScope:
@@ -950,6 +991,18 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
 
     // We don't convert here logical/physical locations and just reuse
     void collector_addTModel(TModel tm){
+        if (tm.modelName in registry) {
+            tm = registry[tm.modelName];
+        } else {
+            // tm.logical2physical = share(tm.logical2physical);
+            // tm.messages = share(tm.messages);
+            // tm.scopes = share(tm.scopes);
+            tm.defines = share(tm.defines);
+            tm.facts = share(tm.facts);
+            // tm.paths = share(tm.paths);
+            registry[tm.modelName] = tm;
+        }
+
         if(!isValidTplVersion(tm.version)){
             throw wrongTplVersion("TModel for <tm.modelName> uses TPL version <tm.version>, but <getCurrentTplVersion()> is required");
         }
@@ -982,7 +1035,7 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
 
     loc buildLogical2physical(Define def){
         if(def.defined in logical2physical) return logical2physical[def.defined];
-        loc logicalLoc = physical2logical[def.defined] ? config.createLogicalLoc(def, modelName, config.typepalPathConfig);
+        loc logicalLoc = physical2logical[def.defined] ? share(config.createLogicalLoc(def, modelName, config.typepalPathConfig));
         if(logicalLoc != def.defined){
             if(logicalLoc in logical2physical){
                 if(logical2physical[logicalLoc] != def.defined){
@@ -1020,18 +1073,24 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
            }
 
            tm = tmodel();
+println();
            tm.modelName = modelName;
+reportSharing(tm, label="after `modelName`");
            tm.logical2physical = logical2physical;
-
+reportSharing(tm, label="after `logical2physical`");
            tm.moduleLocs = (nm : getLogicalLoc(namedTrees[nm]) | nm <- namedTrees);
-
+reportSharing(tm, label="after `moduleLocs`");
            tm.facts = toLogicalLocs(facts - addedFacts) + addedFacts; facts = addedFacts = ();
+reportSharing(tm, label="after `facts`");
            tm.config = config;
+reportSharing(tm, label="after `config`");
 
            defines = finalizeDefines();
 
-           tm.defines =  toLogicalLocs(defines - addedDefines) + addedDefines; 
+           tm.defines =  toLogicalLocs(defines - addedDefines) + addedDefines;
+reportSharing(tm, label="after `defines`");
            tm.definitions = ( def.defined : def | Define def <- tm.defines);
+reportSharing(tm, label="after `definitions`");
            map[loc, map[str, rel[IdRole idRole, loc defined]]] definesMap = ();
            for(<loc scope, str id, str _orgId, IdRole idRole, loc defined, DefInfo _> <- tm.defines){
                 map[str, rel[IdRole idRole, loc defined]] dm = ();
@@ -1040,18 +1099,28 @@ Collector newCollector(str modelName, map[str,Tree] namedTrees, TypePalConfig co
                 definesMap[scope] = dm;
            }
            tm.definesMap = definesMap;
+reportSharing(tm, label="after `definesMap`");
            definesMap = (); defines = addedDefines = {};
            tm.define2id = define2id; define2id = ();
+reportSharing(tm, label="after `define2id`");
            
            tm.scopes = toLogicalLocs(scopes - addedScopes) + addedScopes; scopes = addedScopes = ();
+reportSharing(tm, label="after `scopes`");
            tm.paths = toLogicalLocs(paths - addedPaths) + addedPaths; paths = addedPaths = {};
+reportSharing(tm, label="after `paths`");
            tm.referPaths = toLogicalLocs(referPaths); referPaths = {};
+reportSharing(tm, label="after `referPaths`");
            tm.uses = toLogicalLocs(uses); uses = [];
+reportSharing(tm, label="after `uses`");
 
            tm.calculators = toLogicalLocs(calculators); calculators = {};
+reportSharing(tm, label="after `calculators`");
            tm.requirements = toLogicalLocs(requirements); requirements = {};
+reportSharing(tm, label="after `requirements`");
            tm.store = toLogicalLocs(storeVals); storeVals = ();
+reportSharing(tm, label="after `store`");
            tm.messages = toList(toSet(toPhysicalLocs(messages) + addedMessages)); messages = addedMessages = [];
+reportSharing(tm, label="after `messages`");
            physical2logical = logical2physical = ();
 
            return tm;
