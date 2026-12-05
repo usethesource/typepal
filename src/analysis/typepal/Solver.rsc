@@ -817,6 +817,16 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         }
     }
 
+    AType solver_all_getTypeInType(value container, Tree selector, set[IdRole] idRolesSel, loc scope){
+        if(Tree tcontainer := container){
+            return solver_getTypeInType(tcontainer, selector, idRolesSel, scope);
+        } else if(AType atype := container ){
+            return getTypeInType(atype, selector, idRolesSel, scope);
+        } else {
+            throw "getTypeInType should be called with Tree or AType argument";
+        }
+    }
+
     AType solver_getTypeInType(Tree container, Tree selector, set[IdRole] idRolesSel, loc scope){
         try {
             return getTypeInType(solver_getType(getLogicalLoc(container)), selector, idRolesSel, scope);
@@ -1909,7 +1919,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             /* Types */         solver_getType,
                                 solver_getTypeInScope,
                                 solver_getTypeInScopeFromName,
-                                solver_getTypeInType + getTypeInType,
+                                solver_all_getTypeInType,
                                 solver_getAllDefinedInType,
            /*Fact */            fact,
                                 solver_specializedFact,
