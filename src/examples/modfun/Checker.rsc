@@ -58,7 +58,6 @@ void collect(current: (VarDecl) `def <Id id> : <Type tp> = <Expression expressio
 }
 
 TModel modfunTModelFromTree(Tree pt, TypePalConfig config) {
-    if (pt has top) pt = pt.top;
     c = newCollector("modfun", pt, config);
     collect(pt, c);
     handleImports(c, pt, pathConfig(pt.src));
