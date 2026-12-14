@@ -24,8 +24,6 @@ import util::Reflective;
 
 
 TModel pascalTModelForTree(Tree pt, str programName, PathConfig _, bool _){
-    if(pt has top) pt = pt.top;
-    
     c = newCollector(programName, pt, pascalConfig()[assertValidDefines = true][assertValidUseDef = true]);
     pascalPreCollectInitialization(pt, c);
     collect(pt, c);
@@ -33,8 +31,6 @@ TModel pascalTModelForTree(Tree pt, str programName, PathConfig _, bool _){
 }
 
 TModel pascalTModelForTree(Tree pt, bool _){
-    if(pt has top) pt = pt.top;
-    
     c = newCollector("pascal", pt, pascalConfig()[assertValidDefines = true][assertValidUseDef = true]);
     pascalPreCollectInitialization(pt, c);
     collect(pt, c);

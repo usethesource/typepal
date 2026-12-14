@@ -119,7 +119,6 @@ void collect(current: (Type) `<Id name>`, Collector c){
 
 // ----  Examples & Tests --------------------------------
 TModel modulesTModelFromTree(Tree pt){
-    if (pt has top) pt = pt.top;
     c = newCollector("modules", pt, getModulesConfig());
     collect(pt, c);
     handleImports(c, pt, pathConfig(pt.src));

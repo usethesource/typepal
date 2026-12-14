@@ -21,8 +21,6 @@ import ParseTree;
 // ----  Examples & Tests --------------------------------
 
 TModel fwjTModelForTree(Tree pt){
-    if(pt has top) pt = pt.top;
-    
     c = newCollector("fwj", pt, fwjConfig()[assertValidDefines = true][assertValidUseDef = true]);
     fwjPreCollectInitialization(pt, c);
     collect(pt, c);
