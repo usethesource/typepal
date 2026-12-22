@@ -46,7 +46,6 @@
                 </includes>
             </resource>
         </resources>
-        <testSourceDirectory>src</testSourceDirectory>
 
         <plugins>
 
@@ -66,9 +65,6 @@
                     <srcs>
                         <src>${project.basedir}/src</src>
                     </srcs>
-                    <ignores>
-                        <ignore>${project.basedir}/src/examples</ignore>
-                    </ignores>
                 </configuration>
                 <executions>
                     <execution>
@@ -77,6 +73,18 @@
                         <goals>
                             <goal>compile</goal>
                         </goals>
+                        <configuration>
+                            <ignores>
+                                <ignore>${project.basedir}/src/examples</ignore>
+                            </ignores>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>typepal-test</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
                     </execution>
                     <execution>
                         <id>typepal-package</id>
@@ -84,6 +92,11 @@
                         <goals>
                             <goal>package</goal>
                         </goals>
+                        <configuration>
+                            <ignores>
+                                <ignore>${project.basedir}/src/examples</ignore>
+                            </ignores>
+                        </configuration>
                     </execution>
                     <execution>
                         <id>default-cli</id>
@@ -100,27 +113,12 @@
                                 <src>${project.basedir}/doc/TypePal/</src>
                                 <src>${project.basedir}/src</src>
                             </srcs>
+                            <ignores>
+                                <ignore>${project.basedir}/src/examples</ignore>
+                            </ignores>
                         </configuration>
                     </execution>
                 </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.2.5</version>
-                <configuration>
-                    <argLine>
-                        -ea
-                        -Xmx2G
-                        -Xss128m
-                        -Dfile.encoding=UTF-8
-                    </argLine>
-                    <includes>
-                        <include>**/*Tests.java</include>
-                    </includes>
-                    <testSourceDirectory>${basedir}/src/</testSourceDirectory>
-                    <testClassesDirectory>${project.build.directory}/classes/</testClassesDirectory>
-                </configuration>
             </plugin>
 
             <plugin>
