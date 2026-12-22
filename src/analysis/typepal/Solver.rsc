@@ -1759,8 +1759,8 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             try {
                  foundDefs = scopeGraph.lookup(u);
              } catch NoBinding(): {
-                roles = size(u.idRoles) > 5 ? "" : intercalateOr([prettyRole(idRole) | idRole <- u.idRoles]);
-                msg =  error("Undefined <roles> `<getOrgId(u)>`", u.occ);
+                roles = size(u.idRoles) > 5 ? "" : (intercalateOr([prettyRole(idRole) | idRole <- u.idRoles]) + " ");
+                msg =  error("Undefined <roles>`<getOrgId(u)>`", u.occ);
                 if(tm.config.enableErrorFixes){
                     msg.fixes = undefinedNameProposals(u, tm);
                 }
@@ -1769,8 +1769,8 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         }
 
         for(u <- notYetDefinedUses){
-            roles = size(u.idRoles) > 5 ? "" : intercalateOr([prettyRole(idRole) | idRole <- u.idRoles]);
-            msg = error("Undefined <roles> `<getOrgId(u)>`", u.occ);
+            roles = size(u.idRoles) > 5 ? "" : (intercalateOr([prettyRole(idRole) | idRole <- u.idRoles]) + " ");
+            msg = error("Undefined <roles>`<getOrgId(u)>`", u.occ);
             if(tm.config.enableErrorFixes){
                 msg.fixes = undefinedNameProposals(u, tm);
             }
