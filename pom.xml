@@ -65,9 +65,6 @@
                     <srcs>
                         <src>${project.basedir}/src</src>
                     </srcs>
-                    <ignores>
-                        <ignore>${project.basedir}/src/examples</ignore>
-                    </ignores>
                 </configuration>
                 <executions>
                     <execution>
@@ -76,6 +73,11 @@
                         <goals>
                             <goal>compile</goal>
                         </goals>
+                        <configuration>
+                            <ignores>
+                                <ignore>${project.basedir}/src/examples</ignore>
+                            </ignores>
+                        </configuration>
                     </execution>
                     <execution>
                         <id>typepal-test</id>
@@ -90,6 +92,11 @@
                         <goals>
                             <goal>package</goal>
                         </goals>
+                        <configuration>
+                            <ignores>
+                                <ignore>${project.basedir}/src/examples</ignore>
+                            </ignores>
+                        </configuration>
                     </execution>
                     <execution>
                         <id>default-cli</id>
@@ -106,6 +113,9 @@
                                 <src>${project.basedir}/doc/TypePal/</src>
                                 <src>${project.basedir}/src</src>
                             </srcs>
+                            <ignores>
+                                <ignore>${project.basedir}/src/examples</ignore>
+                            </ignores>
                         </configuration>
                     </execution>
                 </executions>
