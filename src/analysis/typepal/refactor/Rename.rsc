@@ -42,6 +42,7 @@ import Node;
 import ParseTree;
 import Relation;
 import Set;
+import util::Memo;
 
 alias RenameResult = tuple[list[FileSystemChange], set[Message]];
 alias Focus = list[Tree];
@@ -145,17 +146,17 @@ private RenameResult _rename(
 
     // Tree & TModel caching
 
-    @memo{maximumSize(50)}
+    @memo=maximumSize(50)
     TModel getTModelCached(Tree t) {
         tm = config.tmodelForTree(t);
         if (msg <- tm.messages, msg is error) registerMessage(error(t.src.top, "Renaming failed, since this file has type error(s)."));
         return tm;
     }
 
-    @memo{maximumSize(50)}
+    @memo=maximumSize(50)
     TModel getTModelForLocCached(loc l) = config.tmodelForLoc(l);
 
-    @memo{maximumSize(50)}
+    @memo=maximumSize(50)
     Tree parseLocCached(loc l) {
         // We already have the parse tree of the module under cursor
         if (l == cursor[-1].src.top) {
@@ -428,12 +429,12 @@ default void validateNewNameOccurrences(set[Define] cursorDefs, str newName, Tre
     }
 }
 
-@synopsis{Renames a single ((Define)) `_d `with its name at `nameLoc`, defined in ((TModel)) `_tm`, to `newName`, by producing corresponding ((FileSystemChange))s.}
+@synopsis{Renames a single ((Define)) `_d `with its name at `nameLoc`, defined in ((TModel)) `_tm`, to `newName`, by producing corresponding ((TextEdits-FileSystemChange))s.}
 default void renameDefinition(Define _d, loc nameLoc, str newName, TModel _tm, Renamer r) {
     r.textEdit(replace(nameLoc, newName));
 }
 
-@synopsis{{Renames all uses of `defs` in a single file/((TModel)) `tm`, by producing corresponding ((FileSystemChange))s.}}
+@synopsis{{Renames all uses of `defs` in a single file/((TModel)) `tm`, by producing corresponding ((TextEdits-FileSystemChange))s.}}
 default void renameUses(set[Define] defs, str newName, TModel tm, Renamer r) {
     for (loc u <- invert(tm.useDef)[defs.defined] - defs.defined) {
         r.textEdit(replace(u, newName));
