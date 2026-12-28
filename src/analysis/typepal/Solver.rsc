@@ -526,8 +526,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     bool evalCalc(calc: calcType(loc src, AType atype)){
         currentAction = calc;
         try {
-            iatype = instantiate(atype);
-            facts[src] = iatype;
+            iatype = addFact(src, atype);
             fireTrigger(src);
             if(tvar(l) := iatype){
                 facts[l] = facts[src];
@@ -551,7 +550,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         currentAction = calc;
         if(allDependenciesKnown(dependsOn, calc.eager)){
             try {
-                facts[src] = instantiate(getAType(thisSolver));
+                addFact(src, getAType(thisSolver));
                 bindings2facts(bindings);
                 fireTrigger(src);
                 return true;
