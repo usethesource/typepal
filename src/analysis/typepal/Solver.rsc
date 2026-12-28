@@ -765,9 +765,10 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         u = use(id, orgId, getLoc(occ), scope, idRoles);
         foundDefs = scopeGraph.lookup(u);
         if({loc def} := foundDefs){
-            addUse({def}, u);
             try {
-                return instantiate(facts[def]);
+                AType fact = instantiate(facts[def]);
+                addUse({def}, u);
+                return fact;
             } catch NoSuchKey(_):
                 throw TypeUnavailable();
         } else {
