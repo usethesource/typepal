@@ -1438,7 +1438,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
 
     // ---- The "fact" assertion ----------------------------------------------
 
-    void fact(value v, AType atype){
+    void solver_fact(value v, AType atype){
         try {
             loc l = getLogicalLoc(v);
             addFact(l, atype);
@@ -1947,7 +1947,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
                                 solver_getTypeInScopeFromName,
                                 solver_all_getTypeInType,
                                 solver_getAllDefinedInType,
-           /*Fact */            fact,
+           /*Fact */            solver_fact,
                                 solver_specializedFact,
           /* Calculate & Require */
                                 solver_equal,
