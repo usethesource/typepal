@@ -435,11 +435,11 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
 
     // ---- Add a fact --------------------------------------------------------
 
-    bool addFact(loc l, AType atype){
+    AType addFact(loc l, AType atype){
         iatype = instantiate(atype);
         //if(l in facts) specializedFacts[l] = iatype; else facts[l] = iatype;
         facts[l] = iatype;
-        return true;
+        return iatype;
     }
 
     // ---- evaluating a Define -----------------------------------------------
