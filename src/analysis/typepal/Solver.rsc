@@ -438,8 +438,12 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     AType addFact(loc l, AType atype){
         iatype = instantiate(atype);
         //if(l in facts) specializedFacts[l] = iatype; else facts[l] = iatype;
-        facts[l] = iatype;
+        addFactUninstantiated(l, iatype);
         return iatype;
+    }
+
+    void addFactUninstantiated(loc l, AType atype){
+        facts[l] = atype;
     }
 
     // ---- evaluating a Define -----------------------------------------------
@@ -450,14 +454,14 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     void evalDef(<loc scope, str id, str orgId, IdRole idRole, /*int uid,*/ loc defined, DefInfo defInfo: defType(value tp)>) {
         if(AType atype := tp){
             if(solver_isFullyInstantiated(atype)){
-                facts[defined] = atype;
+                addFactUninstantiated(defined, atype);
             } else {
                 calculators += calcType(defined, atype);
             }
         } else if(Tree from := tp){
             fromLoc = getLogicalLoc(from);
             if(fromLoc in facts){
-                facts[defined] = facts[fromLoc];
+                addFactUninstantiated(defined, facts[fromLoc]);
             } else {
                 calculators += calcLoc(defined, [fromLoc]);
             }
@@ -529,7 +533,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             iatype = addFact(src, atype);
             fireTrigger(src);
             if(tvar(l) := iatype){
-                facts[l] = facts[src];
+                addFactUninstantiated(l, facts[src]);
                 fireTrigger(l);
             }
             return true;
@@ -539,7 +543,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     bool evalCalc(calc: calcLoc(loc src, [loc from])){
         currentAction = calc;
         try {
-            facts[src] = solver_getType(from);
+            addFactUninstantiated(src, solver_getType(from));
             fireTrigger(src);
             return true;
         } catch TypeUnavailable(): /*return false*/; /* cannot yet compute type */
@@ -581,7 +585,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             if(nknown >= 1){
                 tp = simplifyLub(known);
                 for(loc def <- defines) {
-                    facts[def] = tp;
+                    addFactUninstantiated(def, tp);
                 }
 
                 if(nknown == size(getATypes)) {
