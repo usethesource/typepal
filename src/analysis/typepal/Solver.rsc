@@ -202,6 +202,10 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         return l in physical2logical ? physical2logical[l] : l;
      }
 
+     default loc getLogicalLoc(value v){
+        throw IllegalArgument(v);
+     }
+
      loc getPhysicalLoc(loc l){
         return l in logical2physical ? logical2physical[l] : l;
      }
@@ -1435,13 +1439,12 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     // ---- The "fact" assertion ----------------------------------------------
 
     void fact(value v, AType atype){
-        if(Tree t := v) {
-            addFact(getLogicalLoc(t), atype);
-         } else if(loc l := v){
-            addFact(getLogicalLoc(l), atype);
-         } else {
+        try {
+            loc l = getLogicalLoc(v);
+            addFact(l, atype);
+        } catch IllegalArgument(_): {
             throw TypePalUsage("First argument of `fact` should be `Tree` or `loc`, found `<typeOf(v)>`");
-         }
+        }
     }
 
     // The type of an overloaded use can be specialized in several steps: first one or more alternatives 
@@ -1469,13 +1472,12 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     default set[loc] getDefsWithType(AType _, AType _) = {};
 
     void solver_specializedFact(value v, AType atype){
-        if(Tree t := v) {
-            addSpecializedFact(getLogicalLoc(t), atype);
-         } else if(loc l := v){
-            addSpecializedFact(getLogicalLoc(l), atype);
-         } else {
+        try {
+            loc l = getLogicalLoc(v);
+             addSpecializedFact(l, atype);
+        } catch IllegalArgument(_): {
             throw TypePalUsage("First argument of `specializedFact` should be `Tree` or `loc`, found `<typeOf(v)>`");
-         }
+        }
     }
 
     bool allDependenciesKnown(set[loc] deps, bool eager){
