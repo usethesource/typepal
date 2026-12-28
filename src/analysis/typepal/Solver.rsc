@@ -255,6 +255,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
 
     map[loc, AType] facts = ();
     map[loc, AType] specializedFacts = ();
+    map[loc, set[loc]] specializedDefs = (); // Definitions that remain after specializing the type of an overloaded use
 
     set[Define] defines = {};
 
@@ -1422,11 +1423,35 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
          }
     }
 
+    // The type of an overloaded use can be specialized in several steps: first one or more alternatives 
+    // are selected and then their types may be instantiated, e.g., instantiating type parameters.
+    // Case in point, the call qbox(0) in:
+    //  data QBox[&T] = qbox(&T v);
+    //  QBox[int] qbox(int x) = qbox(0) when x < 0; 
+    // After instantiation a type is no longer equal to the type of its definition, therefore keep track 
+    // of the selected definitions in each step.
+    void addSpecializedFact(loc l, AType atype){
+        if(overloadedAType(rel[loc, IdRole, AType] overloads) := atype){
+            specializedDefs[l] = overloads<0>;
+        } else {
+            defs = { *getDefsWithType(facts[l], atype) | l in facts }
+                 + { *getDefsWithType(specializedFacts[l], atype) | l in specializedFacts };
+            // When no alternative has this type, it is a further instantiation of the already selected definitions
+            if(!isEmpty(defs)) specializedDefs[l] = defs;
+        }
+        specializedFacts[l] = atype;
+    }
+
+    set[loc] getDefsWithType(overloadedAType(rel[loc, IdRole, AType] overloads), AType atype)
+        = { def | <def, _, otype> <- overloads, otype == atype };
+
+    default set[loc] getDefsWithType(AType _, AType _) = {};
+
     void solver_specializedFact(value v, AType atype){
         if(Tree t := v) {
-            specializedFacts[getLogicalLoc(t)] = atype;
+            addSpecializedFact(getLogicalLoc(t), atype);
          } else if(loc l := v){
-            specializedFacts[getLogicalLoc(l)] = atype;
+            addSpecializedFact(getLogicalLoc(l), atype);
          } else {
             throw TypePalUsage("First argument of `specializedFact` should be `Tree` or `loc`, found `<typeOf(v)>`");
          }
@@ -1853,18 +1878,12 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         tm.requirements = requirements;
 
         tm.facts = facts;
-        // prune the definedBy relation using specialized facts
-        for(loc u <- specializedFacts){
-            orgtp = facts[u];
-            spectp = specializedFacts[u];
-            if(u in definedBy && overloadedAType(org_overloads) := orgtp){
-                if(overloadedAType(spec_overloads) := spectp){
-                    definedBy[u] = { def | <def, _, otype> <- org_overloads, otype in spec_overloads<2>};
-                } else {
-                    definedBy[u] = { def | <def, _, otype> <- org_overloads, otype == spectp};
-                }
+        // prune the definedBy relation using the definitions that were selected by specialized facts
+        for(loc u <- specializedDefs){
+            if(u in definedBy && overloadedAType(org_overloads) := facts[u]){
+                definedBy[u] = org_overloads<0> & specializedDefs[u];
             }
-          }
+        }
 
         tm.specializedFacts = specializedFacts;
 
