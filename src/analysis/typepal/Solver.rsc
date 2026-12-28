@@ -408,10 +408,12 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             if({def} := foundDefs, def in facts){
                 openUses -= u;
                 addFact(u.occ, facts[def]);
+                fireTrigger(u.occ);
             } else {
                 if(all(def <- foundDefs, def in facts)){
                    openUses -= u;
                    addFact(u.occ, overloadedAType({<def, definitions[def].idRole, instantiate(facts[def])> | loc def <- foundDefs}));
+                   fireTrigger(u.occ);
                 }
             }
         }
@@ -437,7 +439,6 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         iatype = instantiate(atype);
         //if(l in facts) specializedFacts[l] = iatype; else facts[l] = iatype;
         facts[l] = iatype;
-        fireTrigger(l);
         return true;
     }
 
@@ -686,6 +687,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         if(!isEmpty(bindings)){
             for(loc b <- bindings){
                addFact(b, bindings[b]);
+               fireTrigger(b);
             }
         }
     }
@@ -873,6 +875,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             } else if({<loc key, IdRole idr, AType tp>} := valid_overloads){
                 if(idr in idRolesSel) addUse({key}, selectorUse);
                 addFact(selectorLoc, tp);
+                fireTrigger(selectorLoc);
                 return tp;
             } else {
                 for(<loc key, IdRole idr, AType _> <- valid_overloads){
@@ -880,7 +883,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
                 }
                 tp2 = overloadedAType(valid_overloads);
                 addFact(selectorLoc, tp2);
-
+                fireTrigger(selectorLoc);
                 return tp2;
             }
         }
@@ -922,6 +925,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
                   } else if({<loc key, IdRole idr, AType tp>} := valid_overloads){
                     if(idr in idRolesSel) addUse({key}, selectorUse);
                     addFact(selectorLoc, tp);
+                    fireTrigger(selectorLoc);
                     return tp;
                  } else {
                     for(<loc key, IdRole idr, AType _> <- valid_overloads){
@@ -929,6 +933,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
                     }
                     tp2 = overloadedAType(valid_overloads);
                     addFact(selectorLoc, tp2);
+                    fireTrigger(selectorLoc);
                     return tp2;
                  }
             }
@@ -936,6 +941,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             try {
                 tp2 = getTypeInNamelessTypeFun(containerType, selector, scope, thisSolver);
                 addFact(selectorLoc, tp2);
+                fireTrigger(selectorLoc);
                 return tp2;
             } catch NoBinding(): {
                 solver_report(error(selector, "No definition for %q in type %t", "<selector>", containerType));
@@ -1424,6 +1430,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             other = [t | AType t <- other, !unify(lubbedType, t)];
             for(loc b <- bindings){
                 addFact(b, bindings[b]);
+                fireTrigger(b);
             }
             bindings = bindings1;
         }
@@ -1442,6 +1449,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         try {
             loc l = getLogicalLoc(v);
             addFact(l, atype);
+            fireTrigger(l);
         } catch IllegalArgument(_): {
             throw TypePalUsage("First argument of `fact` should be `Tree` or `loc`, found `<typeOf(v)>`");
         }
@@ -1689,10 +1697,12 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
                       if({def} := foundDefs, def in facts){
                         openUses -= u;
                         addFact(u.occ, facts[def]);
+                        fireTrigger(u.occ);
                       } else {
                         if(all(def <- foundDefs, def in facts)){
                             openUses -= u;
                             addFact(u.occ, overloadedAType({<def, definitions[def].idRole, instantiate(facts[def])> | loc def <- foundDefs}));
+                            fireTrigger(u.occ);
                         }
                       }
                     } else {
