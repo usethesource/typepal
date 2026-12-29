@@ -414,7 +414,7 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
     /************************************************************************************/
  
     // Convert `tm.definesMap` to a more efficient representation for the kind
-    // of lookups that are performed in `bindWide`. The idea is to convert only
+    // of accesses that are performed in `findDefs`. The idea is to convert only
     // once, and enjoy a return on investment each time when a lookup is
     // performed in it (instead of also needing a `domainR` call each time).
     map[loc, map[str, map[IdRole, set[loc]]]] convertDefinesMap() {
@@ -435,17 +435,17 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
 
     //@memo
     // Retrieve all bindings for use in given syntactic scope
-    private set[loc] bindWide(loc scope, str id, set[IdRole] idRoles){
+    private set[loc] findDefs(loc scope, str id, set[IdRole] idRoles){
         map[IdRole, set[loc]] role2defs = (scope2id2role2defs[scope] ? ())[id] ? ();
         foundDefs = {*(role2defs[role] ? {}) | IdRole role <- idRoles};
-        // dbg("bindWide: <scope>, <id> =\> <foundDefs>");
+        // dbg("findDefs: <scope>, <id> =\> <foundDefs>");
         return foundDefs;
     }
 
     // Lookup use in the given syntactic scope
     private set[loc] lookupScopeWide(loc scope, Use use){
         // dbgEnter("lookupScopeWide: <use.id> in scope <scope>");
-        res = {def | def <-  bindWide(scope, use.id, use.idRoles), isAcceptableSimpleFun(def, use, the_solver) == acceptBinding()};
+        res = {def | def <- findDefs(scope, use.id, use.idRoles), isAcceptableSimpleFun(def, use, the_solver) == acceptBinding()};
         // dbgLeave("lookupScopeWide: <use.id> in scope <scope> =\> <res>");
         return res;
     }
