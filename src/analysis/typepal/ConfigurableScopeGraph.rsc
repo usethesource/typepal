@@ -520,20 +520,8 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
         return res;
     }
 
-    // Cache to store results of `lookupWide`. The assumption is that syntactic
-    // scopes will not change between calls, but semantic paths might, so the
-    // cache needs to be invalidated when `the_solver.getPathsByPathRole()`
-    // returns an updated value (relative to the previous call of `lookupWide`).
-    map[Use, set[loc]] lookupWideCache = ();
-
     public set[loc] lookupWide(Use u){
-        // Update current paths and pathRoles
-        current_pathsByPathRole =  the_solver.getPathsByPathRole();
-        if(current_pathsByPathRole != pathsByPathRole){
-            pathsByPathRole = current_pathsByPathRole;
-            pathRoles = domain(pathsByPathRole);
-            lookupWideCache = ();
-        }
+        updateState();
 
         if (u in lookupWideCache) {
             set[loc] defs = lookupWideCache[u];
@@ -572,19 +560,38 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
          throw NoBinding();
     }
 
+    // -- State management of this scope graph --
 
-    // Paths paths = {};
     set[PathRole] pathRoles = {};
     map[PathRole,rel[loc,loc]] pathsByPathRole = ();
 
     Solver the_solver = dummySolver();
 
-    void do_setSolver(Solver s){
-        the_solver = s;
+    // Cache to store results of `lookupWide`. The assumption is that syntactic
+    // scopes will not change between calls, but semantic paths might, so the
+    // cache needs to be invalidated when `the_solver.getPathsByPathRole()`
+    // returns an updated value (relative to the previous call of `lookupWide`).
+    map[Use, set[loc]] lookupWideCache = ();
+
+    private void initializeState() {
         pathsByPathRole = the_solver.getPathsByPathRole();
         pathRoles = domain(pathsByPathRole);
-        // paths = the_solver.getPaths();
-        // pathRoles = paths.pathRole;
+        lookupWideCache = ();
+    }
+
+    private void updateState() {
+        // Update current paths and pathRoles
+        current_pathsByPathRole =  the_solver.getPathsByPathRole();
+        if(current_pathsByPathRole != pathsByPathRole){
+            pathsByPathRole = current_pathsByPathRole;
+            pathRoles = domain(pathsByPathRole);
+            lookupWideCache = ();
+        }
+    }
+
+    public void do_setSolver(Solver s){
+        the_solver = s;
+        initializeState();
     }
 
     // Initialize the ScopeGraph context
