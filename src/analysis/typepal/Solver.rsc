@@ -101,6 +101,11 @@ void assertValidUseDef(TModel tm, Solver solver) {
     }
 }
 
+@memo
+private DefInfo newDefInfo(AType t, map[str, value] keywordParameters) {
+    return setKeywordParameters(defType(t), keywordParameters);
+}
+
 // Implementation of the Solver data type: a collection of call backs
 
 Solver newSolver(Tree pt, TModel tm){
@@ -1722,22 +1727,6 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         }
 
         /****************** end of main solve loop *****************************/
-
-        // Creating new `defType` values using the `defType` constructor takes
-        // significant interpreter time. To make it faster, the following map
-        // stores "prototypes" from which new `defType` values can be created.
-        map[AType, DefInfo] defInfoPrototypes = ();
-
-        DefInfo newDefInfo(AType t, map[str, value] keywordParameters) {
-            DefInfo proto;
-            if (t in defInfoPrototypes) {
-                proto = defInfoPrototypes[t];
-            } else {
-                proto = defType(t);
-                defInfoPrototypes[t] = proto;
-            }
-            return setKeywordParameters(proto, keywordParameters); // Create new value (i.e., leave `proto` unchanged)
-        }
 
         // Eliminate all defTypeCalls before handing control to the postSolver
         for(loc l <- definitions){
