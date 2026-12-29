@@ -1107,6 +1107,21 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             // it has at least two definitions).
             for (size(definesOfId) >= 2, Define d <- definesOfId, !isUsed(d)) {
 
+                // Compute an overapproximation of the double declarations of
+                // `d` using the cheap `bind`. If this overapproximation doesn't
+                // contain double declarations, then the exact computation of
+                // the double declarations using the expensive `lookup` isn't
+                // needed and can be skipped. ASSUMPTION: `mayOverloadFun` is
+                // downward-closed/monotonic.
+                try {
+                    set[loc] foundDefs = scopeGraph.bind(d.scope, d.id, {d.idRole});
+                    if (size(foundDefs) <= 1 || mayOverloadFun(foundDefs, definitions)) {
+                        continue;
+                    }
+                }
+                catch NoBinding(): {;}
+                catch TypeUnavailable(): {;}
+
                 // Turn unused definition into use and check for double
                 // declarations using scope graph lookup (i.e., not each
                 // definition in `definesOfId` might be in scope of `d`).
