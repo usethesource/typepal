@@ -224,6 +224,7 @@ bool existsPath(TModel tm, loc from, loc to, PathRole pathRole){
 // The ScopeGraph structure that provides lookup operations in a TModel
 data ScopeGraph
     = scopegraph(
+        set[loc] (loc scope, str id, set[IdRole] idRoles) bind,
         set[loc] (Use u) lookup,
         void (Solver s) setSolver
     );
@@ -442,6 +443,37 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
         return foundDefs;
     }
 
+    // -- Binding --
+    // (`bind...` function names are similar to `lookup...` function names)
+
+    private set[loc] bindScopeWide(loc scope, str id, set[IdRole] idRoles){
+        return {def | def <- findDefs(scope, id, idRoles)};
+    }
+
+    private set[loc] bindPathsWide(loc scope, str id, set[IdRole] idRoles, PathRole pathRole){
+        return {*bindScopeWide(parent, id, idRoles) | loc parent <- (pathsByPathRole[pathRole]?{})[scope]};
+    }
+
+    private set[loc] bindQualWide(loc scope, str id, set[IdRole] idRoles){
+        return bindScopeWide(scope, id, idRoles) + {*bindPathsWide(scope, id, idRoles, pathRole) | PathRole pathRole <- pathRoles};
+    }
+
+    private set[loc] bindNestWide(loc scope, str id, set[IdRole] idRoles){
+        set[loc] defs = bindQualWide(scope, id, idRoles);
+        if ({} == defs && scope in tm.scopes && scope != tm.scopes[scope]){
+            defs = bindNestWide(tm.scopes[scope], id, idRoles);
+        }
+        return defs;
+    }
+
+    public set[loc] bindWide(loc scope, str id, set[IdRole] idRoles){
+        updateState();
+        defs = {def | loc def <- bindNestWide(scope, id, idRoles)};
+        if(isEmpty(defs)) throw NoBinding(); else return defs;
+    }
+
+    // -- Lookup-ing --
+
     // Lookup use in the given syntactic scope
     private set[loc] lookupScopeWide(loc scope, Use use){
         // dbgEnter("lookupScopeWide: <use.id> in scope <scope>");
@@ -602,6 +634,7 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
                                                                   = config.isAcceptablePath;
 
     return scopegraph(
+            bindWide,
             lookupWide,
             do_setSolver
         );
