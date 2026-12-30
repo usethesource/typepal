@@ -32,6 +32,19 @@ import Type;
 import analysis::typepal::StringSimilarity;
 import util::IDEServices;
 
+import analysis::graphs::Graph;
+
+import util::Benchmark;
+
+int nCalcSucc = 0;
+int tCalcSucc = 0;
+int nCalcFail = 0;
+int tCalcFail = 0;
+int nReqSucc = 0;
+int tReqSucc = 0;
+int nReqFail = 0;
+int tReqFail = 0;
+
 void checkAllTypesAvailable(TModel tm){
     for(tup: <loc _, str _, str _, IdRole _, loc _, DefInfo defInfo> <- tm.defines){
         if(!(defInfo has atype)){
@@ -278,6 +291,9 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     set[Requirement] requirementJobs = {};
     map[loc, set[Requirement]] triggersRequirement = ();
 
+    set[Use] usesWithoutDefs = {*tm.uses};
+    rel[Use, set[loc]] usesWithoutFact = {};
+
     set[loc] activeTriggers = {};
 
     map[loc, set[Use]] def2uses = ();
@@ -391,32 +407,34 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
 
     // ---- fire triggers when the type of a location comes available
 
-    void fireTrigger(loc trigger){
-        if(trigger in activeTriggers) return;
-        addActiveTrigger(trigger);
+    void fireTrigger(loc _trigger){
+        return;
+        
+        // if(trigger in activeTriggers) return;
+        // addActiveTrigger(trigger);
 
-        for(Calculator calc <- (triggersCalculator[trigger] ? {}) && calc in calculators){
-            evalOrScheduleCalc(calc);
-        }
+        // for(Calculator calc <- (triggersCalculator[trigger] ? {}) && calc in calculators){
+        //     evalOrScheduleCalc(calc);
+        // }
 
-        for(Requirement req <- triggersRequirement[trigger] ? {} && req in requirements){
-            evalOrScheduleReq(req);
-        }
+        // for(Requirement req <- triggersRequirement[trigger] ? {} && req in requirements){
+        //     evalOrScheduleReq(req);
+        // }
 
-        for(Use u <- (def2uses[trigger] ? {})){
-            foundDefs = definedBy[u.occ];
-            if({def} := foundDefs, def in facts){
-                openUses -= u;
-                addFact(u.occ, facts[def]);
-                fireTrigger(u.occ);
-            } else {
-                if(all(def <- foundDefs, def in facts)){
-                   openUses -= u;
-                   addFact(u.occ, overloadedAType({<def, definitions[def].idRole, instantiate(facts[def])> | loc def <- foundDefs}));
-                   fireTrigger(u.occ);
-                }
-            }
-        }
+        // for(Use u <- (def2uses[trigger] ? {})){
+        //     foundDefs = definedBy[u.occ];
+        //     if({def} := foundDefs, def in facts){
+        //         openUses -= u;
+        //         addFact(u.occ, facts[def]);
+        //         fireTrigger(u.occ);
+        //     } else {
+        //         if(all(def <- foundDefs, def in facts)){
+        //            openUses -= u;
+        //            addFact(u.occ, overloadedAType({<def, definitions[def].idRole, instantiate(facts[def])> | loc def <- foundDefs}));
+        //            fireTrigger(u.occ);
+        //         }
+        //     }
+        // }
     }
 
     // ---- Job management ----------------------------------------------------
@@ -443,6 +461,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     }
 
     void addFactUninstantiated(loc l, AType atype){
+        // println("ADD FACT: <l> -- <atype><l in facts ? " *** <facts[l]>" : "">");
         facts[l] = atype;
     }
 
@@ -817,6 +836,7 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     }
 
     void addUse(set[loc] defs, Use u){
+        usesWithoutFact += <u, defs>;
         for(loc def <- defs){
             if(u.occ in definedBy){  // TODO is this isContainedIn safe to use?
                 if(!any(loc d <- definedBy[u.occ], isContainedIn(d, def))){
@@ -1106,6 +1126,58 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
     void updatePathsByPathRole(Paths newPaths) {
         for(<loc u, PathRole r, loc d> <- newPaths){
             pathsByPathRole[r] ? {} += {<u, d>};
+        }
+    }
+
+    // ---- Resolve uses -------------------------------------------------------
+
+    void resolveUses() {
+        resolveUsesWithoutDefs();
+        resolveUsesWithoutFact();
+    }
+
+    void resolveUsesWithoutDefs() {
+        for (Use u <- usesWithoutDefs) {
+            set[loc] defs = lookupOrDefault(u, {});
+            if ({} == defs) {
+                continue;
+            } else if ({_} := defs || mayOverloadFun(defs, definitions)) {
+                definedBy[u.occ] = defs;
+                for (loc def <- defs) def2uses[def] = (def2uses[def] ? {}) + u;
+
+                usesWithoutDefs -= u;
+                usesWithoutFact += <u, defs>;
+            } else {
+                usesWithoutDefs -= u;
+                messages += [error("Multiple declarations of `<u.orgId>` are applicable here", u.occ, 
+                                    causes=[info("Declaration of `<u.orgId>`", def) | loc def <- defs]) 
+                            ];
+            }
+        }
+    }
+
+    void resolveUsesWithoutFact() {
+        usesWithoutFact = {entry | entry: <Use u, _> <- usesWithoutFact, u.occ notin facts};
+        for (entry: <Use u, set[loc] defs> <- usesWithoutFact) {
+            if (u.occ in facts) {
+                usesWithoutFact -= entry;
+            } else if ({loc def} := defs, def in facts) {
+                addFact(u.occ, facts[def]);
+                usesWithoutFact -= entry;
+            } else if (!any(loc def <- defs, def notin facts)) {
+                addFact(u.occ, overloadedAType({<def, definitions[def].idRole, instantiate(facts[def])> | loc def <- defs}));
+                usesWithoutFact -= entry;
+            }
+        }
+    }
+
+    set[loc] lookupOrDefault(Use u, set[loc] \default) {
+        try {
+            return scopeGraph.lookup(u);
+        } catch NoBinding(): {
+            return \default;
+        } catch TypeUnavailable(): {
+            return \default;
         }
     }
 
@@ -1579,40 +1651,38 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         messages = tm.messages;
         failMessages = [];
 
-        resolvePaths();
+        // resolvePaths();
 
         // Check that all uses have a definition and that all overloading is allowed
 
-        set[loc] actuallyUsedDefs = {};
-        for(Use u <- tm.uses){
-            try {
-               foundDefs = scopeGraph.lookup(u);
-               foundDefs = { fd | fd <- foundDefs, definitions[fd].idRole in u.idRoles };
-               actuallyUsedDefs += foundDefs;
-               if(isEmpty(foundDefs)){
-                    throw NoBinding();
-               } else
-               if(size(foundDefs) == 1 || mayOverloadFun(foundDefs, definitions)){
-                  definedBy[u.occ] = foundDefs;
-                  for(def <- foundDefs) def2uses[def] = (def2uses[def] ? {}) + u;
-                  openUses += u;
-                } else {
-                    doubleDefs += foundDefs;
-                    messages += [error("Multiple declarations of `<u.orgId>` are applicable here", u.occ, 
-                                       causes=[info("Declaration of `<u.orgId>`", d2) | d2 <- foundDefs]) 
-                                ];
-                }
-            }
-            catch NoBinding(): {
-                //println("<tm.modelName>: NoBinding: <u>");
-                notYetDefinedUses += u;
-            }
-            catch TypeUnavailable(): {
-                notYetDefinedUses += u;
-            }
-        }
-
-        checkIllegalOverloadingOfUnusedDefinitions();
+        // set[loc] actuallyUsedDefs = {};
+        // for(Use u <- tm.uses){
+        //     try {
+        //        foundDefs = scopeGraph.lookup(u);
+        //        foundDefs = { fd | fd <- foundDefs, definitions[fd].idRole in u.idRoles };
+        //        actuallyUsedDefs += foundDefs;
+        //        if(isEmpty(foundDefs)){
+        //             throw NoBinding();
+        //        } else
+        //        if(size(foundDefs) == 1 || mayOverloadFun(foundDefs, definitions)){
+        //           definedBy[u.occ] = foundDefs;
+        //           for(def <- foundDefs) def2uses[def] = (def2uses[def] ? {}) + u;
+        //           openUses += u;
+        //         } else {
+        //             doubleDefs += foundDefs;
+        //             messages += [error("Multiple declarations of `<u.orgId>` are applicable here", u.occ, 
+        //                                causes=[info("Declaration of `<u.orgId>`", d2) | d2 <- foundDefs]) 
+        //                         ];
+        //         }
+        //     }
+        //     catch NoBinding(): {
+        //         //println("<tm.modelName>: NoBinding: <u>");
+        //         notYetDefinedUses += u;
+        //     }
+        //     catch TypeUnavailable(): {
+        //         notYetDefinedUses += u;
+        //     }
+        // }
 
         // Process all defines (which may create new calculators/facts)
 
@@ -1626,46 +1696,117 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
 
         // Register all dependencies
 
-        for(Calculator calc <- calculators){
-            registerCalc(calc);
-        }
+        // for(Calculator calc <- calculators){
+        //     registerCalc(calc);
+        // }
 
-        for(Requirement req <- requirements){
-            registerReq(req);
-        }
+        // for(Requirement req <- requirements){
+        //     registerReq(req);
+        // }
 
         // See what the facts derived sofar can trigger
-        for(fct <- facts){
-            try {
-                fireTrigger(fct);
-            } catch checkFailed(list[FailMessage] fms): {
-                failMessages += fms;
-            }
-        }
+        // for(fct <- facts){
+        //     try {
+        //         fireTrigger(fct);
+        //     } catch checkFailed(list[FailMessage] fms): {
+        //         failMessages += fms;
+        //     }
+        // }
+
+        // Sort calcs/reqs
+
+        // rel[loc, loc] graphOf(calcType(loc src, _)) = {<src, |unknown:///|>};
+        // rel[loc, loc] graphOf(calcLoc(loc src, list[loc] dependsOn)) = {<x, y> | loc x <- dependsOn, loc y := src} + {<src, |unknown:///|>};
+        // rel[loc, loc] graphOf(calc(_, loc src, list[loc] dependsOn, _)) = {<x, y> | loc x <- dependsOn, loc y := src} + {<src, |unknown:///|>};
+        // rel[loc, loc] graphOf(calcLub(_, list[loc] srcs, list[loc] dependsOn, _)) = {<x, y> | loc x <- dependsOn, loc y <- srcs} + {<src, |unknown:///|> | loc src <- srcs};
+        
+        // rel[loc, loc] graphOf(set[Calculator] calculators) = {*graphOf(calc) | Calculator calc <- calculators};
+
+        // rel[loc, loc] graph = graphOf(calculators);
+        // list[loc] ordered = order(graph);
+        
+        // map[loc, Calculator] zzz = (calc.src: calc | Calculator calc <- calculators, calc has src)
+        //     + (src: calc | Calculator calc <- calculators, calc has srcs, src <- calc.srcs);
 
         // Try to evaluate or schedule the calculators
 
-        for(Calculator calc <- calculators){
-            try {
-            	clearActiveTriggers();
-                evalOrScheduleCalc(calc);
-                // println("calc <calc>:"); iprintln(facts);
-            } catch checkFailed(list[FailMessage] fms): {
-                failMessages += fms;
+        // list[Calculator] sorted = sort([*calculators], bool(Calculator a, Calculator b) {
+        //     if (a has src && b has src) {
+        //         return a.src 
+        //     }
+        //     ;
+        // });
+
+        void evalCalcs() {
+            for (Calculator calc <- calculators) {
+                int begin = getNanoTime();
+                try {
+                    // println("EVAL CALC: <calc has cname ? calc.cname : calc>");
+                    bool b = evalCalc(calc);
+                    int end = getNanoTime();
+                    if (b) {
+                        nCalcSucc += 1;
+                        tCalcSucc += (end - begin);
+                        solvedCalc(calc);
+                    } else {
+                        nCalcFail += 1;
+                        tCalcFail += (end - begin);
+                    }
+                } catch checkFailed(list[FailMessage] fmsgs): {
+                    int end = getNanoTime();
+                    nCalcSucc += 1;
+                    tCalcSucc += (end - begin);
+                    failMessages += fmsgs;
+                    solvedCalc(calc);
+                }
             }
         }
 
+        void evalReqs() {
+            for (Requirement req <- requirements) {
+                int begin = getNanoTime();
+                try {
+                    bool b = evalReq(req);
+                    int end = getNanoTime();
+                    if (b) {
+                        nReqSucc += 1;
+                        tReqSucc += (end - begin);
+                        solvedReq(req);
+                    } else {
+                        nReqFail += 1;
+                        tReqFail += (end - begin);
+                    }
+                } catch checkFailed(list[FailMessage] fms): {
+                    int end = getNanoTime();
+                    nReqSucc += 1;
+                    tReqSucc += (end - begin);
+                    failMessages += fms;
+                    solvedReq(req);
+                }
+            }
+        }
+
+        // for(Calculator calc <- calculators){
+        //     try {
+        //     	clearActiveTriggers();
+        //         evalOrScheduleCalc(calc);
+        //         // println("calc <calc>:"); iprintln(facts);
+        //     } catch checkFailed(list[FailMessage] fms): {
+        //         failMessages += fms;
+        //     }
+        // }
+
         // Try to evaluate or schedule the requirements
 
-        for(Requirement req <- requirements){
-            try {
-                clearActiveTriggers(); // ? needed
-                evalOrScheduleReq(req);
-                // println("req <req>:"); iprintln(facts);
-            } catch checkFailed(list[FailMessage] fms): {
-                failMessages += fms;
-             }
-        }
+        // for(Requirement req <- requirements){
+        //     try {
+        //         clearActiveTriggers(); // ? needed
+        //         evalOrScheduleReq(req);
+        //         // println("req <req>:"); iprintln(facts);
+        //     } catch checkFailed(list[FailMessage] fms): {
+        //         failMessages += fms;
+        //      }
+        // }
 
         // Here we have jobs for calculators and requirements with known dependencies
 
@@ -1678,77 +1819,90 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         int nopenUses = size(openUses);
         int nreferPaths = size(referPaths);
 
+        println("--- <tm.modelName> ---");
         solve(nreferPaths, ncalculators, nrequirements, nfacts, nopenUses){
-            iterations += 1;
+            println("<iterations>: <ncalculators>, <nrequirements>, <nfacts>, <size(usesWithoutDefs)>, <size(usesWithoutFact)>");
 // println("solve #<iterations>, ncalc=<ncalculators>, nreq=<nrequirements>, nfacts=<nfacts>"); iprintln(facts, lineLimit=10000);
             // ---- referPaths
 
             resolvePaths();
+            resolveUses();
+            evalCalcs();
 
-            for(u <- notYetDefinedUses){
-                try {
-                   foundDefs = scopeGraph.lookup(u);
-                    if(isEmpty(foundDefs)){
-                        throw NoBinding();
-                   } else
-                   if(size(foundDefs) == 1 || mayOverloadFun(foundDefs, definitions)){
-                      definedBy[u.occ] = foundDefs;
-                      for(def <- foundDefs) def2uses[def] = (def2uses[def] ? {}) + u;
-                      openUses += u;
-                      notYetDefinedUses -= u;
-
-                      if({def} := foundDefs, def in facts){
-                        openUses -= u;
-                        addFact(u.occ, facts[def]);
-                        fireTrigger(u.occ);
-                      } else {
-                        if(all(def <- foundDefs, def in facts)){
-                            openUses -= u;
-                            addFact(u.occ, overloadedAType({<def, definitions[def].idRole, instantiate(facts[def])> | loc def <- foundDefs}));
-                            fireTrigger(u.occ);
-                        }
-                      }
-                    } else {
-                        messages += [error("Multiple declarations of `<u.orgId>` apply here", u.occ, 
-                                           causes=[info("Declaration of `<u.orgId>`", d2) | d2 <- foundDefs]) 
-                                    ];
-                    }
-                } catch NoBinding(): {
-                    ; //ignore until end
-                } catch TypeUnavailable() : {
-                    ; // ignore until end
-                }
+            if (
+                ncalculators == size(calculators) &&
+                nrequirements == size(requirements) &&
+                nfacts == size(facts) &&
+                nopenUses == size(openUses) &&
+                nreferPaths == size(referPaths)
+            ) {
+                evalReqs();
             }
 
+            // for(u <- notYetDefinedUses){
+            //     try {
+            //        foundDefs = scopeGraph.lookup(u);
+            //         if(isEmpty(foundDefs)){
+            //             throw NoBinding();
+            //        } else
+            //        if(size(foundDefs) == 1 || mayOverloadFun(foundDefs, definitions)){
+            //           definedBy[u.occ] = foundDefs;
+            //           for(def <- foundDefs) def2uses[def] = (def2uses[def] ? {}) + u;
+            //           openUses += u;
+            //           notYetDefinedUses -= u;
+
+            //           if({def} := foundDefs, def in facts){
+            //             openUses -= u;
+            //             addFact(u.occ, facts[def]);
+            //             fireTrigger(u.occ);
+            //           } else {
+            //             if(all(def <- foundDefs, def in facts)){
+            //                 openUses -= u;
+            //                 addFact(u.occ, overloadedAType({<def, definitions[def].idRole, instantiate(facts[def])> | loc def <- foundDefs}));
+            //                 fireTrigger(u.occ);
+            //             }
+            //           }
+            //         } else {
+            //             messages += [error("Multiple declarations of `<u.orgId>` apply here", u.occ, 
+            //                                causes=[info("Declaration of `<u.orgId>`", d2) | d2 <- foundDefs]) 
+            //                         ];
+            //         }
+            //     } catch NoBinding(): {
+            //         ; //ignore until end
+            //     } catch TypeUnavailable() : {
+            //         ; // ignore until end
+            //     }
+            // }
 
             // ---- calculatorJobs
 
-            for(Calculator calc <- calculatorJobs){
-                 try {
-                 	clearActiveTriggers();
-                    if(evalCalc(calc)){
-                       solvedCalc(calc);
-                    }
-                 } catch checkFailed(list[FailMessage] fms): {
-                        failMessages += fms;
-                        solvedCalc(calc);
-                 }
-            }
+            // for(Calculator calc <- calculatorJobs){
+            //      try {
+            //      	clearActiveTriggers();
+            //         if(evalCalc(calc)){
+            //            solvedCalc(calc);
+            //         }
+            //      } catch checkFailed(list[FailMessage] fms): {
+            //             failMessages += fms;
+            //             solvedCalc(calc);
+            //      }
+            // }
 
-            // ---- requirementJobs
+            // // ---- requirementJobs
 
-            for(Requirement req <- requirementJobs){
-                try {
-                    clearActiveTriggers(); // ? needed
-                    if(evalReq(req)){
-                        solvedReq(req);
-                    }
-                } catch checkFailed(list[FailMessage] fms): {
-                    failMessages += fms;
-                    solvedReq(req);
-                }
-            }
+            // for(Requirement req <- requirementJobs){
+            //     try {
+            //         clearActiveTriggers(); // ? needed
+            //         if(evalReq(req)){
+            //             solvedReq(req);
+            //         }
+            //     } catch checkFailed(list[FailMessage] fms): {
+            //         failMessages += fms;
+            //         solvedReq(req);
+            //     }
+            // }
 
+            iterations += 1;
             ncalculators = size(calculators);
             nrequirements = size(requirements);
             nfacts = size(facts);
@@ -1756,7 +1910,14 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             nreferPaths = size(referPaths);
         }
 
+        println();
+        println("Calcs: <nCalcSucc> succeeded (<tCalcSucc/1000000>ms), <nCalcFail> failed (<tCalcFail/1000000>ms)");
+        println("Reqs: <nReqSucc> succeeded (<tReqSucc/1000000>ms), <nReqFail> failed (<tReqFail/1000000>ms)");
+        println();
+
         /****************** end of main solve loop *****************************/
+
+        checkIllegalOverloadingOfUnusedDefinitions();
 
         // Eliminate all defTypeCalls before handing control to the postSolver
         for(loc l <- definitions){
@@ -1799,6 +1960,9 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         for(fm <- failMessages){
             messages += toMessage(fm, solver_getType);
         }
+
+        notYetDefinedUses = usesWithoutDefs; // TODO: Remove
+        openUses = usesWithoutFact<0>; // TODO: Remove
 
         for(Use u <- openUses){
             try {
