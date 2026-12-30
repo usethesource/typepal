@@ -224,6 +224,7 @@ bool existsPath(TModel tm, loc from, loc to, PathRole pathRole){
 // The ScopeGraph structure that provides lookup operations in a TModel
 data ScopeGraph
     = scopegraph(
+        set[loc] (loc scope, str id, set[IdRole] idRoles) bind,
         set[loc] (Use u) lookup,
         void (Solver s) setSolver
     );
@@ -414,7 +415,7 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
     /************************************************************************************/
  
     // Convert `tm.definesMap` to a more efficient representation for the kind
-    // of lookups that are performed in `bindWide`. The idea is to convert only
+    // of accesses that are performed in `findDefs`. The idea is to convert only
     // once, and enjoy a return on investment each time when a lookup is
     // performed in it (instead of also needing a `domainR` call each time).
     map[loc, map[str, map[IdRole, set[loc]]]] convertDefinesMap() {
@@ -435,17 +436,48 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
 
     //@memo
     // Retrieve all bindings for use in given syntactic scope
-    private set[loc] bindWide(loc scope, str id, set[IdRole] idRoles){
+    private set[loc] findDefs(loc scope, str id, set[IdRole] idRoles){
         map[IdRole, set[loc]] role2defs = (scope2id2role2defs[scope] ? ())[id] ? ();
         foundDefs = {*(role2defs[role] ? {}) | IdRole role <- idRoles};
-        // dbg("bindWide: <scope>, <id> =\> <foundDefs>");
+        // dbg("findDefs: <scope>, <id> =\> <foundDefs>");
         return foundDefs;
     }
+
+    // -- Binding --
+    // (`bind...` function names are similar to `lookup...` function names)
+
+    private set[loc] bindScopeWide(loc scope, str id, set[IdRole] idRoles){
+        return {def | def <- findDefs(scope, id, idRoles)};
+    }
+
+    private set[loc] bindPathsWide(loc scope, str id, set[IdRole] idRoles, PathRole pathRole){
+        return {*bindScopeWide(parent, id, idRoles) | loc parent <- (pathsByPathRole[pathRole]?{})[scope]};
+    }
+
+    private set[loc] bindQualWide(loc scope, str id, set[IdRole] idRoles){
+        return bindScopeWide(scope, id, idRoles) + {*bindPathsWide(scope, id, idRoles, pathRole) | PathRole pathRole <- pathRoles};
+    }
+
+    private set[loc] bindNestWide(loc scope, str id, set[IdRole] idRoles){
+        set[loc] defs = bindQualWide(scope, id, idRoles);
+        if ({} == defs && scope in tm.scopes && scope != tm.scopes[scope]){
+            defs = bindNestWide(tm.scopes[scope], id, idRoles);
+        }
+        return defs;
+    }
+
+    public set[loc] bindWide(loc scope, str id, set[IdRole] idRoles){
+        updateState();
+        defs = {def | loc def <- bindNestWide(scope, id, idRoles)};
+        if(isEmpty(defs)) throw NoBinding(); else return defs;
+    }
+
+    // -- Lookup-ing --
 
     // Lookup use in the given syntactic scope
     private set[loc] lookupScopeWide(loc scope, Use use){
         // dbgEnter("lookupScopeWide: <use.id> in scope <scope>");
-        res = {def | def <-  bindWide(scope, use.id, use.idRoles), isAcceptableSimpleFun(def, use, the_solver) == acceptBinding()};
+        res = {def | def <- findDefs(scope, use.id, use.idRoles), isAcceptableSimpleFun(def, use, the_solver) == acceptBinding()};
         // dbgLeave("lookupScopeWide: <use.id> in scope <scope> =\> <res>");
         return res;
     }
@@ -520,20 +552,8 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
         return res;
     }
 
-    // Cache to store results of `lookupWide`. The assumption is that syntactic
-    // scopes will not change between calls, but semantic paths might, so the
-    // cache needs to be invalidated when `the_solver.getPathsByPathRole()`
-    // returns an updated value (relative to the previous call of `lookupWide`).
-    map[Use, set[loc]] lookupWideCache = ();
-
     public set[loc] lookupWide(Use u){
-        // Update current paths and pathRoles
-        current_pathsByPathRole =  the_solver.getPathsByPathRole();
-        if(current_pathsByPathRole != pathsByPathRole){
-            pathsByPathRole = current_pathsByPathRole;
-            pathRoles = domain(pathsByPathRole);
-            lookupWideCache = ();
-        }
+        updateState();
 
         if (u in lookupWideCache) {
             set[loc] defs = lookupWideCache[u];
@@ -572,19 +592,38 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
          throw NoBinding();
     }
 
+    // -- State management of this scope graph --
 
-    // Paths paths = {};
     set[PathRole] pathRoles = {};
     map[PathRole,rel[loc,loc]] pathsByPathRole = ();
 
     Solver the_solver = dummySolver();
 
-    void do_setSolver(Solver s){
-        the_solver = s;
+    // Cache to store results of `lookupWide`. The assumption is that syntactic
+    // scopes will not change between calls, but semantic paths might, so the
+    // cache needs to be invalidated when `the_solver.getPathsByPathRole()`
+    // returns an updated value (relative to the previous call of `lookupWide`).
+    map[Use, set[loc]] lookupWideCache = ();
+
+    private void initializeState() {
         pathsByPathRole = the_solver.getPathsByPathRole();
         pathRoles = domain(pathsByPathRole);
-        // paths = the_solver.getPaths();
-        // pathRoles = paths.pathRole;
+        lookupWideCache = ();
+    }
+
+    private void updateState() {
+        // Update current paths and pathRoles
+        current_pathsByPathRole =  the_solver.getPathsByPathRole();
+        if(current_pathsByPathRole != pathsByPathRole){
+            pathsByPathRole = current_pathsByPathRole;
+            pathRoles = domain(pathsByPathRole);
+            lookupWideCache = ();
+        }
+    }
+
+    public void do_setSolver(Solver s){
+        the_solver = s;
+        initializeState();
     }
 
     // Initialize the ScopeGraph context
@@ -595,6 +634,7 @@ ScopeGraph newScopeGraph(TModel tm, TypePalConfig config){
                                                                   = config.isAcceptablePath;
 
     return scopegraph(
+            bindWide,
             lookupWide,
             do_setSolver
         );

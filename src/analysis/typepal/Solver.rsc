@@ -101,6 +101,11 @@ void assertValidUseDef(TModel tm, Solver solver) {
     }
 }
 
+@memo
+private DefInfo newDefInfo(AType t, map[str, value] keywordParameters) {
+    return setKeywordParameters(defType(t), keywordParameters);
+}
+
 // Implementation of the Solver data type: a collection of call backs
 
 Solver newSolver(Tree pt, TModel tm){
@@ -1102,6 +1107,21 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
             // it has at least two definitions).
             for (size(definesOfId) >= 2, Define d <- definesOfId, !isUsed(d)) {
 
+                // Compute an overapproximation of the double declarations of
+                // `d` using the cheap `bind`. If this overapproximation doesn't
+                // contain double declarations, then the exact computation of
+                // the double declarations using the expensive `lookup` isn't
+                // needed and can be skipped. ASSUMPTION: `mayOverloadFun` is
+                // downward-closed/monotonic.
+                try {
+                    set[loc] foundDefs = scopeGraph.bind(d.scope, d.id, {d.idRole});
+                    if (size(foundDefs) <= 1 || mayOverloadFun(foundDefs, definitions)) {
+                        continue;
+                    }
+                }
+                catch NoBinding(): {;}
+                catch TypeUnavailable(): {;}
+
                 // Turn unused definition into use and check for double
                 // declarations using scope graph lookup (i.e., not each
                 // definition in `definesOfId` might be in scope of `d`).
@@ -1722,22 +1742,6 @@ Solver newSolver(map[str,Tree] namedTrees, TModel tm){
         }
 
         /****************** end of main solve loop *****************************/
-
-        // Creating new `defType` values using the `defType` constructor takes
-        // significant interpreter time. To make it faster, the following map
-        // stores "prototypes" from which new `defType` values can be created.
-        map[AType, DefInfo] defInfoPrototypes = ();
-
-        DefInfo newDefInfo(AType t, map[str, value] keywordParameters) {
-            DefInfo proto;
-            if (t in defInfoPrototypes) {
-                proto = defInfoPrototypes[t];
-            } else {
-                proto = defType(t);
-                defInfoPrototypes[t] = proto;
-            }
-            return setKeywordParameters(proto, keywordParameters); // Create new value (i.e., leave `proto` unchanged)
-        }
 
         // Eliminate all defTypeCalls before handing control to the postSolver
         for(loc l <- definitions){
